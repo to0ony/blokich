@@ -1,4 +1,4 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://baza.blokich-dev.eu/api',
+  apiUrl: 'https://blokich.digitalnavizura.com/api',
 };
