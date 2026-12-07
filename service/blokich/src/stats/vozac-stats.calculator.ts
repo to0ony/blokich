@@ -441,8 +441,7 @@ function agregiraj(
     brojLinija: linije.size,
     linije: [...linije.entries()]
       .map(([linija, s]) => ({ linija, dana: s.dana, sati: zaokruzi(s.sati) }))
-      .sort((a, b) => b.dana - a.dana || b.sati - a.sati)
-      .slice(0, 5),
+      .sort((a, b) => b.dana - a.dana || b.sati - a.sati),
     kolege: [...kolegeBrojac.entries()]
       .map(([r, n]) => ({ radnik: r, zajednickihDana: n }))
       .sort((a, b) => b.zajednickihDana - a.zajednickihDana)

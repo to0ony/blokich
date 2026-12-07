@@ -24,6 +24,8 @@ const MJESECI = [
 
 // Broj perioda prikazanih u grafu trenda
 const TREND_DULJINA = 12;
+// Linije prikazane prije "Prikaži sve"
+const LINIJA_ZADANO = 5;
 
 // Objašnjenja uz pokazatelje (popover na hover / dodir)
 const OBJASNJENJA = {
@@ -75,6 +77,9 @@ interface Redak {
 })
 export class DriverStatsComponent implements OnInit {
   tip: TipPerioda = 'mjesec';
+  readonly LINIJA_ZADANO = LINIJA_ZADANO;
+  /** Popis linija rasklopljen (ostaje i kad se promijeni period). */
+  sveLinije = false;
   /** Sati svih vozača u odabranom periodu (za graf raspodjele). */
   raspodjela: number[] | null = null;
   periodi: any[] = []; // najnoviji prvi
@@ -244,6 +249,11 @@ export class DriverStatsComponent implements OnInit {
       red('Slobodni', s.slobodniDani),
       ...odsustva,
     ].filter((r) => r.broj > 0);
+  }
+
+  get prikazaneLinije(): (Redak & { sati: number })[] {
+    const sve = this.linije;
+    return this.sveLinije ? sve : sve.slice(0, LINIJA_ZADANO);
   }
 
   get linije(): (Redak & { sati: number })[] {

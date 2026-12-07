@@ -41,6 +41,8 @@ export class VozacStats extends Document {
   @Prop({ type: SchemaTypes.Mixed }) rang: any;
 
   @Prop({ default: Date.now }) izracunato: Date;
+  /** Verzija izračuna – starija se pri startu preračunava (vidi VozacStatsService). */
+  @Prop() izracun?: number;
 }
 
 export const VozacStatsSchema = SchemaFactory.createForClass(VozacStats);

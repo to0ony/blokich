@@ -25,6 +25,14 @@ const GODINA_ODGODA_MS = 30_000;
 /** Sati svih vozača po periodu – mijenjaju se samo pri preračunu. */
 const SATI_CACHE_MS = 10 * 60 * 1000;
 
+/**
+ * Povećaj kad se promijeni oblik spremljene statistike – svi periodi se
+ * jednom preračunaju pri startu. 2: sve linije umjesto top 5.
+ */
+const IZRACUN = 2;
+/** Koliko dokumenata ide u jedan bulkWrite. */
+const SPREMI_PO = 500;
+
 const LIMIT: Record<TipPerioda, number> = {
   tjedan: 104,
   mjesec: 36,
@@ -59,13 +67,34 @@ export class VozacStatsService implements OnApplicationBootstrap {
   ) {}
 
   /**
-   * Godine s disponentima a bez godišnje statistike (i tekuća) računaju se
-   * u pozadini.
+   * U pozadini: stara verzija izračuna → preračun svega; inače godine bez
+   * godišnje statistike i tekuća godina.
    */
   onApplicationBootstrap(): void {
-    void this.dopuniGodine().catch((err) =>
-      this.logger.error('Greška pri dopuni godišnje statistike', err),
+    void this.pokreni().catch((err) =>
+      this.logger.error('Greška pri dopuni statistike', err),
     );
+  }
+
+  private async pokreni() {
+    const zastarjelo = await this.statsModel.exists({
+      izracun: { $ne: IZRACUN },
+    });
+    if (zastarjelo) await this.preracunajSve();
+    else await this.dopuniGodine();
+  }
+
+  /** Svi tjedni, mjeseci i godine iz svih disponenata odjednom. */
+  async preracunajSve(): Promise<number> {
+    this.logger.log('Preračunavam svu statistiku vozača…');
+    const broj = await this.izracunaj();
+    // periodi kojih više nema u disponentima – da se preračun ne ponavlja
+    await this.statsModel.updateMany(
+      { izracun: { $ne: IZRACUN } },
+      { $set: { izracun: IZRACUN } },
+    );
+    this.logger.log(`Preračunato ${broj} statistika (svi periodi)`);
+    return broj;
   }
 
   private async dopuniGodine() {
@@ -116,17 +145,21 @@ export class VozacStatsService implements OnApplicationBootstrap {
     this.godineNaCekanju.set(godina, t);
   }
 
+  /** Bez opsega: svi periodi iz svih disponenata. */
   private async izracunaj(
-    opseg: Opseg,
-    potrebniTjedni: { godina: number; tjedan: number }[],
+    opseg?: Opseg,
+    potrebniTjedni?: { godina: number; tjedan: number }[],
   ): Promise<number> {
+    const filter = potrebniTjedni
+      ? {
+          $or: potrebniTjedni.map((t) => ({
+            godina: t.godina,
+            brojTjedna: t.tjedan,
+          })),
+        }
+      : {};
     const disponenti = (await this.disponentModel
-      .find({
-        $or: potrebniTjedni.map((t) => ({
-          godina: t.godina,
-          brojTjedna: t.tjedan,
-        })),
-      })
+      .find(filter)
       .lean()) as unknown as DisponentUlaz[];
     await this.zamjene.primijeniSve(disponenti);
 
@@ -155,21 +188,24 @@ export class VozacStatsService implements OnApplicationBootstrap {
   private async spremi(stats: VozacStatsPeriod[]) {
     if (!stats.length) return;
     const izracunato = new Date();
-    await this.statsModel.bulkWrite(
-      stats.map((s) => ({
-        replaceOne: {
-          filter: {
-            radnik: s.radnik,
-            tip: s.tip,
-            godina: s.godina,
-            period: s.period,
+    // u komadima – kod preračuna svega ima desetke tisuća dokumenata
+    for (let i = 0; i < stats.length; i += SPREMI_PO) {
+      await this.statsModel.bulkWrite(
+        stats.slice(i, i + SPREMI_PO).map((s) => ({
+          replaceOne: {
+            filter: {
+              radnik: s.radnik,
+              tip: s.tip,
+              godina: s.godina,
+              period: s.period,
+            },
+            replacement: { ...s, izracunato, izracun: IZRACUN },
+            upsert: true,
           },
-          replacement: { ...s, izracunato },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
+        })),
+        { ordered: false },
+      );
+    }
     this.satiCache.clear();
   }
 

@@ -532,7 +532,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let l of linije">
+            <tr *ngFor="let l of prikazaneLinije">
               <td>
                 <span class="st-line" [class.text]="l.naziv.length > 4">{{
                   l.naziv
@@ -548,6 +548,17 @@
             </tr>
           </tbody>
         </table>
+        <button
+          type="button"
+          class="st-more"
+          *ngIf="linije.length > LINIJA_ZADANO"
+          [attr.aria-expanded]="sveLinije"
+          (click)="sveLinije = !sveLinije"
+        >
+          {{
+            sveLinije ? "Prikaži manje" : "Prikaži sve (" + linije.length + ")"
+          }}
+        </button>
       </section>
 
       <!-- KOLEGE -->
