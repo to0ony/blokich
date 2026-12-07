@@ -1,0 +1,149 @@
+// Boje dolaze iz :host statistike (--blue, --ink…).
+:host {
+  display: block;
+}
+
+.rs-plot {
+  position: relative;
+  height: 96px;
+  padding-top: 18px; // mjesto za oznaku "Ti"
+}
+
+.rs-bars {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rs-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.rs-bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--blue-soft);
+  transition: background 0.15s;
+}
+
+.rs-col.moj .rs-bar {
+  background: var(--blue);
+}
+
+.rs-col:hover:not(.moj) .rs-bar,
+.rs-col:focus:not(.moj) .rs-bar {
+  background: rgba(0, 122, 255, 0.4);
+}
+
+.rs-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--tip-fg);
+  font-size: 12px;
+  line-height: 1.35;
+  border-radius: 8px;
+  padding: 6px 10px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  span {
+    color: var(--tip-fg-2);
+  }
+}
+
+.rs-col.edge-l .rs-tip {
+  left: 0;
+  transform: none;
+}
+
+.rs-col.edge-r .rs-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.rs-col:hover .rs-tip,
+.rs-col:focus .rs-tip {
+  opacity: 1;
+}
+
+.rs-mark {
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  pointer-events: none;
+}
+
+.rs-ti {
+  top: 0;
+  border-left: 2px solid var(--blue);
+
+  span {
+    position: absolute;
+    top: -2px;
+    left: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+}
+
+.rs-med {
+  top: 18px;
+  border-left: 2px dashed var(--ink-2);
+}
+
+.rs-axis {
+  position: relative;
+  height: 18px;
+  font-size: 11px;
+  color: var(--ink-3);
+
+  span {
+    position: absolute;
+    top: 3px;
+    transform: translateX(-50%);
+  }
+}
+
+.rs-legend {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rs-key-med {
+  display: inline-block;
+  width: 0;
+  height: 12px;
+  border-left: 2px dashed var(--ink-2);
+}
+
+.rs-unit {
+  color: var(--ink-3);
+}

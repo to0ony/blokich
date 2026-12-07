@@ -1,7 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DriverStatsService } from '../../../services/driver-stats.service';
+import {
+  DriverStatsService,
+  TipPerioda,
+} from '../../../services/driver-stats.service';
 import { BootstrapPopoverDirective } from '../../../shared/bootstrap-popover.directive';
+import { RaspodjelaSatiComponent } from '../raspodjela-sati/raspodjela-sati.component';
 
 const MJESECI = [
   'Siječanj',
@@ -30,8 +34,8 @@ const OBJASNJENJA = {
   radni: 'Dani na koje ti je u disponentu upisan broj službe.',
   slobodni: 'Dani označeni kao slobodni: <strong>O, Oz, Og, Ob</strong>…',
   prosjek: 'Ukupni sati podijeljeni s brojem odrađenih smjena.',
-  rang: 'Usporedba ukupnih sati sa svim vozačima koji su u ovom periodu radili barem jedan dan. <strong>1. mjesto</strong> = najviše sati.',
-  graf: 'Ukupni sati po periodima. Prijeđi mišem ili dodirni stupac za detalje; period mijenjaš strelicama gore. Prugasti stupac je period koji još traje.',
+  rang: 'Usporedba ukupnih sati sa svim vozačima koji su u ovom periodu radili barem jedan dan. <strong>1. mjesto</strong> = najviše sati.<br>Graf pokazuje koliko vozača je odradilo koliko sati; tvoj stupac je istaknut.',
+  graf: 'Ukupni sati po periodima. Prijeđi mišem ili dodirni stupac za detalje; period mijenjaš strelicama gore. Prugasti stupac je period koji još traje.<br><strong>Medijan</strong> – polovica vozača ima više, polovica manje sati.<br><strong>Prosjek</strong> – ukupni sati svih vozača podijeljeni s brojem vozača. Spuštaju ga vozači koji su dio perioda bili na godišnjem ili bolovanju.<br>Računaju se svi vozači s barem jednim radnim danom u periodu.',
   smjene:
     'Svaka odrađena služba svrstana je prema vremenu početka:<br><strong>Jutarnja</strong> – prije 12:00<br><strong>Popodnevna</strong> – 12:00 do 20:00<br><strong>Noćna</strong> – početak nakon 20:00 ili završetak iza ponoći',
   dvokratne:
@@ -65,12 +69,14 @@ interface Redak {
 @Component({
   selector: 'app-driver-stats',
   standalone: true,
-  imports: [CommonModule, BootstrapPopoverDirective],
+  imports: [CommonModule, BootstrapPopoverDirective, RaspodjelaSatiComponent],
   templateUrl: './driver-stats.component.html',
   styleUrls: ['./driver-stats.component.scss'],
 })
 export class DriverStatsComponent implements OnInit {
-  tip: 'tjedan' | 'mjesec' = 'mjesec';
+  tip: TipPerioda = 'mjesec';
+  /** Sati svih vozača u odabranom periodu (za graf raspodjele). */
+  raspodjela: number[] | null = null;
   periodi: any[] = []; // najnoviji prvi
   index = 0;
   isLoading = false;
@@ -97,7 +103,7 @@ export class DriverStatsComponent implements OnInit {
     return this.periodi[this.index + 1] ?? null;
   }
 
-  changeTip(tip: 'tjedan' | 'mjesec') {
+  changeTip(tip: TipPerioda) {
     if (this.tip === tip) return;
     this.tip = tip;
     this.fetchStats();
@@ -112,6 +118,7 @@ export class DriverStatsComponent implements OnInit {
         this.periodi = data?.periodi ?? [];
         this.index = 0;
         this.isLoading = false;
+        this.ucitajRaspodjelu();
       },
       error: (err) => {
         console.error('Greška pri dohvaćanju statistike', err);
@@ -125,22 +132,48 @@ export class DriverStatsComponent implements OnInit {
   // korak > 0 = stariji period
   move(korak: number) {
     const novi = this.index + korak;
-    if (novi >= 0 && novi < this.periodi.length) this.index = novi;
+    if (novi >= 0 && novi < this.periodi.length) {
+      this.index = novi;
+      this.ucitajRaspodjelu();
+    }
+  }
+
+  private ucitajRaspodjelu() {
+    this.raspodjela = null;
+    const p = this.odabrani;
+    if (!p?.rang?.ukupniSati) return;
+    this.statsService.fetchRaspodjela(p.tip, p.godina, p.period).subscribe({
+      next: (res) => {
+        // odgovor za period koji više nije odabran se ignorira
+        if (this.odabrani === p) this.raspodjela = res?.sati ?? [];
+      },
+      error: () => {
+        if (this.odabrani === p) this.raspodjela = [];
+      },
+    });
   }
 
   // ---------- formatiranje ----------
 
   nazivPerioda(p: any): string {
     if (!p) return '';
+    if (p.tip === 'godina') return `${p.godina}.`;
     return p.tip === 'mjesec'
       ? `${MJESECI[p.period - 1]} ${p.godina}.`
       : `${p.period}. tjedan ${p.godina}.`;
   }
 
   kratkiNaziv(p: any): string {
+    if (p.tip === 'godina') return String(p.godina);
     return p.tip === 'mjesec'
       ? MJESECI[p.period - 1].substring(0, 3)
       : `${p.period}.`;
+  }
+
+  get nazivTrenda(): string {
+    return { mjesec: 'mjesecima', tjedan: 'tjednima', godina: 'godinama' }[
+      this.tip
+    ];
   }
 
   rasponDatuma(p: any): string {
@@ -233,7 +266,14 @@ export class DriverStatsComponent implements OnInit {
 
   // "okrugle" vrijednosti za os: 0, korak, 2·korak, 3·korak
   get osY(): number[] {
-    const max = Math.max(1, ...this.trend.map((p) => p.ukupniSati || 0));
+    const max = Math.max(
+      1,
+      ...this.trend.flatMap((p) => [
+        p.ukupniSati || 0,
+        p.usporedba?.medijan || 0,
+        p.usporedba?.prosjek || 0,
+      ]),
+    );
     const grubi = max / 3;
     const red = Math.pow(10, Math.floor(Math.log10(grubi)));
     const korak =
@@ -244,6 +284,36 @@ export class DriverStatsComponent implements OnInit {
 
   visinaStupca(p: any): number {
     return ((p.ukupniSati || 0) / this.osY[0]) * 100;
+  }
+
+  get imaUsporedbu(): boolean {
+    return this.trend.some((p) => p.usporedba);
+  }
+
+  /** Visina (0–100 %) medijana ili prosjeka svih vozača u periodu. */
+  visinaUsporedbe(p: any, polje: 'medijan' | 'prosjek'): number | null {
+    const v = p.usporedba?.[polje];
+    return v == null ? null : (v / this.osY[0]) * 100;
+  }
+
+  /**
+   * Linija kroz sredine stupaca (SVG 0–100). Prekida se gdje period
+   * nema usporedbu.
+   */
+  linijaUsporedbe(polje: 'medijan' | 'prosjek'): string {
+    const n = this.trend.length;
+    let d = '';
+    let crta = false;
+    this.trend.forEach((p, i) => {
+      const h = this.visinaUsporedbe(p, polje);
+      if (h === null) {
+        crta = false;
+        return;
+      }
+      d += `${crta ? 'L' : 'M'}${(((i + 0.5) / n) * 100).toFixed(2)} ${(100 - h).toFixed(2)} `;
+      crta = true;
+    });
+    return d.trim();
   }
 
   get imaNepotpunih(): boolean {

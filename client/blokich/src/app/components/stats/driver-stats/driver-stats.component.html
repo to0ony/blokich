@@ -29,6 +29,15 @@
         >
           Tjedno
         </button>
+        <button
+          type="button"
+          role="tab"
+          [class.on]="tip === 'godina'"
+          [attr.aria-selected]="tip === 'godina'"
+          (click)="changeTip('godina')"
+        >
+          Godišnje
+        </button>
       </div>
 
       <div class="st-period" *ngIf="odabrani && !isLoading">
@@ -184,13 +193,21 @@
           </span>
           <span class="st-muted">{{ r.pozicija }}. od {{ r.od }}</span>
         </div>
-        <div
-          class="st-track"
-          role="img"
-          [attr.aria-label]="'Više sati od ' + r.percentil + ' % vozača'"
-        >
-          <div class="st-fill" [style.width.%]="r.percentil"></div>
-        </div>
+        <app-raspodjela-sati
+          *ngIf="raspodjela && raspodjela.length >= 5; else traka"
+          [sati]="raspodjela"
+          [moji]="s.ukupniSati"
+          [medijan]="s.usporedba?.medijan ?? null"
+        />
+        <ng-template #traka>
+          <div
+            class="st-track"
+            role="img"
+            [attr.aria-label]="'Više sati od ' + r.percentil + ' % vozača'"
+          >
+            <div class="st-fill" [style.width.%]="r.percentil"></div>
+          </div>
+        </ng-template>
       </div>
     </section>
 
@@ -198,7 +215,7 @@
     <section class="st-card" *ngIf="trend.length > 1">
       <header class="st-card-head">
         <h2>
-          Sati po {{ tip === "mjesec" ? "mjesecima" : "tjednima" }}
+          Sati po {{ nazivTrenda }}
           <button
             type="button"
             class="st-info"
@@ -210,8 +227,11 @@
             i
           </button>
         </h2>
-        <span class="st-muted" *ngIf="imaNepotpunih">
-          <i class="st-key"></i> u tijeku
+        <span class="st-legend">
+          <span *ngIf="imaUsporedbu"><i class="st-key-ti"></i> Ti</span>
+          <span *ngIf="imaUsporedbu"><i class="st-key-med"></i> Medijan</span>
+          <span *ngIf="imaUsporedbu"><i class="st-key-avg"></i> Prosjek</span>
+          <span *ngIf="imaNepotpunih"><i class="st-key"></i> u tijeku</span>
         </span>
       </header>
 
@@ -223,6 +243,16 @@
         </div>
 
         <div class="st-bars">
+          <svg
+            class="st-ref"
+            *ngIf="imaUsporedbu"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path class="avg" [attr.d]="linijaUsporedbe('prosjek')" />
+            <path class="med" [attr.d]="linijaUsporedbe('medijan')" />
+          </svg>
           <div
             class="st-col"
             tabindex="0"
@@ -242,9 +272,17 @@
                 {{ p.radniDani }} radnih {{ dana(p.radniDani) }}
                 <ng-container *ngIf="!p.potpun"> · u tijeku</ng-container>
               </span>
+              <span *ngIf="p.usporedba as u">
+                medijan {{ hhmm(u.medijan) }} · prosjek {{ hhmm(u.prosjek) }} h
+              </span>
             </span>
             <span class="st-bar-area">
               <span class="st-bar" [style.height.%]="visinaStupca(p)"></span>
+              <i
+                class="st-dot"
+                *ngIf="visinaUsporedbe(p, 'medijan') as h"
+                [style.bottom.%]="h"
+              ></i>
             </span>
             <span class="st-x">{{ kratkiNaziv(p) }}</span>
           </div>

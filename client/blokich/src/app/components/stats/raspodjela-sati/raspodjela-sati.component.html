@@ -1,0 +1,45 @@
+<div class="rs" *ngIf="stupci.length">
+  <div class="rs-plot">
+    <div class="rs-bars">
+      <div
+        class="rs-col"
+        tabindex="0"
+        *ngFor="let b of stupci; let first = first; let last = last"
+        [class.moj]="b.moj"
+        [class.edge-l]="first"
+        [class.edge-r]="last"
+        [attr.aria-label]="
+          sat(b.od) + '–' + sat(b.do) + ' h: ' + b.broj + ' ' + vozaca(b.broj)
+        "
+      >
+        <span class="rs-tip">
+          <strong>{{ b.broj }} {{ vozaca(b.broj) }}</strong>
+          <span>{{ sat(b.od) }} – {{ sat(b.do) }} h</span>
+          <span *ngIf="b.moj">tu si ti</span>
+        </span>
+        <span class="rs-bar" [style.height.%]="b.visina"></span>
+      </div>
+    </div>
+
+    <div class="rs-mark rs-ti" [style.left.%]="mojiLijevo" aria-hidden="true">
+      <span>Ti</span>
+    </div>
+    <div
+      class="rs-mark rs-med"
+      *ngIf="medijanLijevo !== null"
+      [style.left.%]="medijanLijevo"
+      aria-hidden="true"
+    ></div>
+  </div>
+
+  <div class="rs-axis" aria-hidden="true">
+    <span *ngFor="let o of oznake" [style.left.%]="o.lijevo">{{
+      sat(o.vrijednost)
+    }}</span>
+  </div>
+
+  <p class="rs-legend" *ngIf="medijan !== null">
+    <i class="rs-key-med"></i> medijan {{ hhmm(medijan) }} h
+    <span class="rs-unit">· sati u periodu</span>
+  </p>
+</div>
