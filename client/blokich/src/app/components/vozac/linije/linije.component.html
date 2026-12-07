@@ -11,9 +11,12 @@
       id="ln-linija"
       name="linija"
       inputmode="numeric"
+      pattern="[0-9]*"
       autocomplete="off"
       placeholder="npr. 109"
-      [(ngModel)]="linija"
+      #inputLinija
+      [ngModel]="poljeLinije"
+      (input)="samoBrojevi(inputLinija)"
       class="ln-input"
     />
     <p-button
@@ -25,9 +28,18 @@
     />
   </div>
 
-  <div class="ln-recent" *ngIf="zadnje.length">
+  <div class="ln-recent">
     <button
-      *ngFor="let l of zadnje"
+      *ngFor="let p of posebne"
+      type="button"
+      class="ln-recent-chip"
+      [class.is-active]="rezultat?.linija === p.linija"
+      (click)="odaberiZadnju(p.linija)"
+    >
+      {{ p.naziv }}
+    </button>
+    <button
+      *ngFor="let l of zadnjeBrojevi"
       type="button"
       class="ln-recent-chip"
       [class.is-active]="rezultat?.linija === l"
@@ -70,7 +82,7 @@
 
 <ng-container *ngIf="rezultat && !loading">
   <h2 class="vz-section-title">
-    Linija {{ rezultat.linija }} · {{ nazivDana }}
+    {{ naslov(rezultat.linija) }} · {{ nazivDana }}
     <span>{{ rezultat.voze.length }} vozača</span>
   </h2>
 
@@ -79,7 +91,7 @@
     <div class="vz-empty">
       <span class="vz-empty-icon"><i class="pi pi-search"></i></span>
       <strong>Nema vožnji</strong>
-      <span>Linija {{ rezultat.linija }} nema službi za {{ nazivDana | lowercase }}.</span>
+      <span>{{ naslov(rezultat.linija) }} nema službi za {{ nazivDana | lowercase }}.</span>
     </div>
   </ng-template>
 </ng-container>

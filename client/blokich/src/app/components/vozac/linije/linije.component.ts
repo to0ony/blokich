@@ -12,6 +12,12 @@ import { DANI, DanKey, Kolega, TjedanTip, danasKey } from '../vozac.model';
 
 const ZADNJE_KEY = 'vz-zadnje-linije';
 
+/** Oznake koje nisu broj linije – backend hvata sve varijante (PRIČ, SERVIS1…). */
+const POSEBNE = [
+  { linija: 'PRIČUVA', naziv: 'Pričuva' },
+  { linija: 'SERVIS', naziv: 'Servis' },
+];
+
 @Component({
   selector: 'app-linije',
   standalone: true,
@@ -37,6 +43,7 @@ export class LinijeComponent {
   }
 
   readonly dani = DANI;
+  readonly posebne = POSEBNE;
   tjedanOpcije: { label: string; value: TjedanTip; disabled: boolean }[] = [];
 
   linija = '';
@@ -49,6 +56,16 @@ export class LinijeComponent {
   zadnje: string[] = this.ucitajZadnje();
 
   constructor(private lineScheduleService: LineScheduleService) {}
+
+  /** Zadnje tražene linije bez posebnih oznaka (one imaju svoje gumbe). */
+  get zadnjeBrojevi(): string[] {
+    return this.zadnje.filter((l) => !POSEBNE.some((p) => p.linija === l));
+  }
+
+  /** U polju je samo broj – Pričuva/Servis se biraju gumbom. */
+  get poljeLinije(): string {
+    return POSEBNE.some((p) => p.linija === this.linija) ? '' : this.linija;
+  }
 
   get nazivDana(): string {
     return DANI.find((d) => d.key === this.dan)?.naziv ?? '';
@@ -63,6 +80,19 @@ export class LinijeComponent {
     if (!t) return;
     this.tjedan = t;
     if (this.rezultat) this.trazi();
+  }
+
+  /** U polje se upisuju samo znamenke. */
+  samoBrojevi(input: HTMLInputElement): void {
+    const cisto = input.value.replace(/\D/g, '');
+    if (cisto !== input.value) input.value = cisto;
+    this.linija = cisto;
+  }
+
+  /** "Pričuva" umjesto "Linija PRIČUVA" za posebne oznake. */
+  naslov(linija: string): string {
+    const p = POSEBNE.find((x) => x.linija === linija);
+    return p ? p.naziv : `Linija ${linija}`;
   }
 
   odaberiZadnju(l: string): void {

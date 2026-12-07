@@ -6,6 +6,7 @@ import { Sluzba } from '../../schemas/sluzba.schema';
 import { Godisnji } from '../../schemas/godisnji.schema';
 import { ZamjenePrimjenaService } from '../zamjene/zamjene-primjena.service';
 import * as dayjs from 'dayjs';
+import { odgovaraLiniji } from './grupa-linije';
 import * as isoWeek from 'dayjs/plugin/isoWeek';
 
 dayjs.extend(isoWeek);
@@ -69,11 +70,12 @@ export class VozaciPoLinijiService {
       (dokument) => dokument.sluzbe || [],
     );
 
-    // Filtriraj sluzbe za svakog radnika i liniju
+    // Filtriraj sluzbe za svakog radnika i liniju (PRIČUVA/SERVIS = sve varijante)
+    const naLiniji = odgovaraLiniji(linija);
     const sluzbePoRadnicima = radnici.map((radnik) => {
       const regex = new RegExp(`^${radnik.br_sl}(P*)$`, 'i');
       return sveSluzbe.filter(
-        (sluzba) => sluzba.linija === linija && regex.test(sluzba.br_sl),
+        (sluzba) => naLiniji(sluzba.linija) && regex.test(sluzba.br_sl),
       );
     });
 
