@@ -3,9 +3,12 @@
   <header class="st-head">
     <div>
       <h1 class="st-title">Statistika</h1>
-      <p class="st-lead" *ngIf="odabrani && !isLoading">
-        {{ rasponDatuma(odabrani) }}
-        <span class="st-pill" *ngIf="!odabrani.potpun">u tijeku</span>
+      <!-- red je uvijek tu (i dok se učitava) da odabir ispod ne skače -->
+      <p class="st-lead">
+        <ng-container *ngIf="odabrani && !isLoading">
+          {{ rasponDatuma(odabrani) }}
+          <span class="st-pill" *ngIf="!odabrani.potpun">u tijeku</span>
+        </ng-container>
       </p>
     </div>
 

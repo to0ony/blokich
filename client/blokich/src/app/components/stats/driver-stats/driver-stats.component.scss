@@ -44,12 +44,12 @@
 }
 
 /* ZAGLAVLJE */
+// Odabir perioda uvijek ispod naslova i datuma – da ne skače u red s naslovom.
 .st-head {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
   margin-bottom: 20px;
 }
 
@@ -61,6 +61,7 @@
 }
 
 .st-lead {
+  min-height: 20px;
   margin: 4px 0 0;
   font-size: 14px;
   color: var(--ink-2);
@@ -824,7 +825,6 @@
 
   .st-head {
     align-items: stretch;
-    flex-direction: column;
   }
 
   .st-toolbar {
