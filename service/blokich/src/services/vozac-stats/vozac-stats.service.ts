@@ -216,8 +216,21 @@ export class VozacStatsService implements OnApplicationBootstrap {
   }
 
   async dohvatiZaVozaca(radnik: string, tip: TipPerioda) {
+    // Prošla godina bez disponenta za svaki dan (npr. 2025., kad je uvoz
+    // počeo usred godine) dala bi krive brojke – ne prikazuje se.
+    const filter =
+      tip === 'godina'
+        ? {
+            radnik,
+            tip,
+            $or: [
+              { potpun: true },
+              { godina: { $gte: new Date().getFullYear() } },
+            ],
+          }
+        : { radnik, tip };
     const periodi: any[] = await this.statsModel
-      .find({ radnik, tip }, { _id: 0, __v: 0 })
+      .find(filter, { _id: 0, __v: 0 })
       .sort({ godina: -1, period: -1 })
       .limit(LIMIT[tip])
       .lean();
