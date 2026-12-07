@@ -66,11 +66,13 @@ export interface RangStavka {
   percentil: number; // % vozača s manjom vrijednošću
 }
 
+export type TipPerioda = 'tjedan' | 'mjesec' | 'godina';
+
 export interface VozacStatsPeriod {
   radnik: string;
-  tip: 'tjedan' | 'mjesec';
+  tip: TipPerioda;
   godina: number;
-  period: number; // ISO tjedan ili mjesec 1–12
+  period: number; // ISO tjedan, mjesec 1–12 ili 1 za cijelu godinu
   od: string;
   do: string;
   potpun: boolean;
@@ -156,6 +158,8 @@ const dodajDane = (d: Date, n: number) => new Date(d.getTime() + n * 864e5);
 const isoDatum = (d: Date) => d.toISOString().slice(0, 10);
 const danaUMjesecu = (g: number, m: number) =>
   new Date(Date.UTC(g, m, 0)).getUTCDate();
+const danaUGodini = (g: number) =>
+  (Date.UTC(g + 1, 0, 1) - Date.UTC(g, 0, 1)) / 864e5;
 
 // ---------- izgradnja dana ----------
 
@@ -336,7 +340,7 @@ function tipSmjene(d: DanVozaca): 'jutarnje' | 'popodnevne' | 'nocne' | null {
 }
 
 interface PeriodMeta {
-  tip: 'tjedan' | 'mjesec';
+  tip: TipPerioda;
   godina: number;
   period: number;
   od: string;
@@ -505,12 +509,14 @@ function brojiKolege(dani: DanVozaca[]): Map<string, Map<string, number>> {
 export interface Opseg {
   tjedni?: { godina: number; tjedan: number }[];
   mjeseci?: { godina: number; mjesec: number }[];
+  /** Kalendarske godine; s `opseg` bez ovoga godine se ne računaju. */
+  godine?: number[];
 }
 
 /**
- * Računa tjedne i mjesečne statistike. Bez `opseg` računa sve periode koji
- * se pojavljuju u danima; s `opseg` samo navedene (ostali dani služe kao
- * kontekst, npr. za odmor između smjena).
+ * Računa tjedne, mjesečne i godišnje statistike. Bez `opseg` računa sve
+ * periode koji se pojavljuju u danima; s `opseg` samo navedene (ostali dani
+ * služe kao kontekst, npr. za odmor između smjena).
  */
 export function izracunajStatistike(
   dani: DanVozaca[],
@@ -518,11 +524,14 @@ export function izracunajStatistike(
 ): VozacStatsPeriod[] {
   const tjedni = new Map<string, DanVozaca[]>();
   const mjeseci = new Map<string, DanVozaca[]>();
+  const godine = new Map<string, DanVozaca[]>();
   for (const d of dani) {
     const kt = `${d.godina}-${d.brojTjedna}`;
     const km = d.datum.slice(0, 7);
+    const kg = d.datum.slice(0, 4);
     (tjedni.get(kt) ?? tjedni.set(kt, []).get(kt)!).push(d);
     (mjeseci.get(km) ?? mjeseci.set(km, []).get(km)!).push(d);
+    (godine.get(kg) ?? godine.set(kg, []).get(kg)!).push(d);
   }
 
   const zeljeniTjedni =
@@ -535,6 +544,9 @@ export function izracunajStatistike(
         (m) => `${m.godina}-${String(m.mjesec).padStart(2, '0')}`,
       ),
     );
+  // Godina se računa samo kad se izričito traži – dani za tjedan ili
+  // mjesec pokrivaju tek dio godine pa bi zbroj bio krivi.
+  const zeljeneGodine = opseg && new Set((opseg.godine ?? []).map(String));
 
   const rezultat: VozacStatsPeriod[] = [];
 
@@ -596,7 +608,52 @@ export function izracunajStatistike(
     );
   }
 
+  for (const [k, dv] of godine) {
+    if (zeljeneGodine && !zeljeneGodine.has(k)) continue;
+    const g = Number(k);
+    obradi(
+      dv,
+      {
+        tip: 'godina',
+        godina: g,
+        period: 1,
+        od: `${k}-01-01`,
+        do: `${k}-12-31`,
+      },
+      danaUGodini(g),
+    );
+  }
+
   return rezultat;
+}
+
+/**
+ * Za godišnju statistiku: opseg samo s tom godinom i svi tjedni koji je
+ * dotiču (plus tjedan prije, zbog odmora prvog dana).
+ */
+export function opsegZaGodinu(godina: number) {
+  const potrebniTjedni = new Map<string, { godina: number; tjedan: number }>();
+  const prvi = new Date(Date.UTC(godina, 0, 1));
+  const zadnji = new Date(Date.UTC(godina, 11, 31));
+  for (let d = dodajDane(prvi, -7); d <= zadnji; d = dodajDane(d, 7)) {
+    const t = isoTjedan(d);
+    potrebniTjedni.set(`${t.godina}-${t.tjedan}`, t);
+  }
+  const t = isoTjedan(zadnji);
+  potrebniTjedni.set(`${t.godina}-${t.tjedan}`, t);
+
+  return {
+    opseg: { tjedni: [], mjeseci: [], godine: [godina] } as Opseg,
+    potrebniTjedni: [...potrebniTjedni.values()],
+  };
+}
+
+/** Kalendarske godine koje dotiče ISO tjedan. */
+export function godineTjedna(godina: number, tjedan: number): number[] {
+  const pon = ponedjeljakIsoTjedna(godina, tjedan);
+  return [
+    ...new Set([pon.getUTCFullYear(), dodajDane(pon, 6).getUTCFullYear()]),
+  ];
 }
 
 /**

@@ -1,12 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, SchemaTypes } from 'mongoose';
 
-// Jedan dokument = statistika jednog vozača za jedan tjedan ili mjesec.
+// Jedan dokument = statistika jednog vozača za jedan tjedan, mjesec ili godinu.
 // Oblik polja odgovara VozacStatsPeriod iz stats/vozac-stats.calculator.ts
 @Schema({ collection: 'vozacstats', minimize: false })
 export class VozacStats extends Document {
   @Prop({ required: true }) radnik: string;
-  @Prop({ required: true, enum: ['tjedan', 'mjesec'] }) tip: string;
+  @Prop({ required: true, enum: ['tjedan', 'mjesec', 'godina'] })
+  tip: string;
   @Prop({ required: true }) godina: number;
   @Prop({ required: true }) period: number;
   @Prop() od: string;
@@ -48,3 +49,5 @@ VozacStatsSchema.index(
   { radnik: 1, tip: 1, godina: 1, period: 1 },
   { unique: true },
 );
+// Svi vozači jednog perioda – za medijan, prosjek i raspodjelu.
+VozacStatsSchema.index({ tip: 1, godina: 1, period: 1 });

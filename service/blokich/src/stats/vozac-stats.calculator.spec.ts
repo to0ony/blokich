@@ -1,7 +1,9 @@
 import {
+  godineTjedna,
   izgradiDane,
   izracunajStatistike,
   isoTjedan,
+  opsegZaGodinu,
   opsegZaTjedan,
   parseSati,
   ponedjeljakIsoTjedna,
@@ -178,5 +180,39 @@ describe('vozac-stats.calculator', () => {
     ]);
     expect(potrebniTjedni).toContainEqual({ godina: 2025, tjedan: 48 });
     expect(potrebniTjedni).toContainEqual({ godina: 2026, tjedan: 5 });
+  });
+
+  it('dijeli tjedan na kalendarske godine', () => {
+    const g2025 = nadi('00001', 'godina', 1);
+    expect(
+      stats.filter((s) => s.tip === 'godina' && s.radnik === '00001'),
+    ).toHaveLength(2);
+    expect(g2025.godina).toBe(2025);
+    expect(g2025.od).toBe('2025-01-01');
+    expect(g2025.potpun).toBe(false);
+  });
+
+  it('godina se ne računa kad nije u opsegu', () => {
+    const { opseg } = opsegZaTjedan(2026, 1);
+    expect(
+      izracunajStatistike(dani, opseg).some((s) => s.tip === 'godina'),
+    ).toBe(false);
+  });
+
+  it('opseg za godinu', () => {
+    const { opseg, potrebniTjedni } = opsegZaGodinu(2026);
+    const samo2026 = izracunajStatistike(dani, opseg);
+    expect(samo2026.every((s) => s.tip === 'godina' && s.godina === 2026)).toBe(
+      true,
+    );
+    expect(
+      nadi('00001', 'godina', 1).radniDani +
+        samo2026.find((s) => s.radnik === '00001')!.radniDani,
+    ).toBe(5);
+    expect(potrebniTjedni).toContainEqual({ godina: 2025, tjedan: 52 });
+    expect(potrebniTjedni).toContainEqual({ godina: 2026, tjedan: 1 });
+    expect(potrebniTjedni).toContainEqual({ godina: 2026, tjedan: 53 });
+    expect(godineTjedna(2026, 1)).toEqual([2025, 2026]);
+    expect(godineTjedna(2026, 10)).toEqual([2026]);
   });
 });

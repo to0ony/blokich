@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Disponent } from '../../schemas/disponent.schema';
@@ -8,16 +8,43 @@ import { VozacStats } from '../../schemas/vozac-stats.schema';
 import { ZamjenePrimjenaService } from '../zamjene/zamjene-primjena.service';
 import {
   DisponentUlaz,
+  Opseg,
   SluzbaRed,
+  TipPerioda,
   VozacStatsPeriod,
+  godineTjedna,
   izgradiDane,
   izracunajStatistike,
+  opsegZaGodinu,
   opsegZaTjedan,
 } from '../../stats/vozac-stats.calculator';
+import { usporedba } from '../../stats/usporedba-vozaca';
+
+/** Godišnja statistika čeka da prestanu promjene (npr. niz zamjena). */
+const GODINA_ODGODA_MS = 30_000;
+/** Sati svih vozača po periodu – mijenjaju se samo pri preračunu. */
+const SATI_CACHE_MS = 10 * 60 * 1000;
+
+const LIMIT: Record<TipPerioda, number> = {
+  tjedan: 104,
+  mjesec: 36,
+  godina: 10,
+};
+
+type SatiPoPeriodu = Map<string, number[]>;
+const kljucPerioda = (godina: number, period: number) => `${godina}-${period}`;
 
 @Injectable()
-export class VozacStatsService {
+export class VozacStatsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(VozacStatsService.name);
+  private readonly godineNaCekanju = new Map<
+    number,
+    ReturnType<typeof setTimeout>
+  >();
+  private readonly satiCache = new Map<
+    string,
+    { do: number; sati: Promise<SatiPoPeriodu> }
+  >();
 
   constructor(
     @InjectModel(Disponent.name)
@@ -31,10 +58,68 @@ export class VozacStatsService {
     private readonly zamjene: ZamjenePrimjenaService,
   ) {}
 
+  /**
+   * Godine s disponentima a bez godišnje statistike (i tekuća) računaju se
+   * u pozadini.
+   */
+  onApplicationBootstrap(): void {
+    void this.dopuniGodine().catch((err) =>
+      this.logger.error('Greška pri dopuni godišnje statistike', err),
+    );
+  }
+
+  private async dopuniGodine() {
+    const tjedni = await this.disponentModel
+      .find({}, { godina: 1, brojTjedna: 1 })
+      .lean();
+    const godine = new Set(
+      tjedni.flatMap((t) => godineTjedna(t.godina, t.brojTjedna)),
+    );
+    // Tekuća godina uvijek: restart (deploy) poništi odgođeni preračun.
+    const tekuca = new Date().getFullYear();
+    for (const godina of [...godine].sort()) {
+      const postoji =
+        godina !== tekuca &&
+        (await this.statsModel.exists({ tip: 'godina', godina }));
+      if (!postoji) await this.preracunajGodinu(godina);
+    }
+  }
+
   // Poziva se nakon uploada disponenta – preračunava taj tjedan i mjesece koje dotiče
   async preracunajTjedan(godina: number, brojTjedna: number): Promise<number> {
     const { opseg, potrebniTjedni } = opsegZaTjedan(godina, brojTjedna);
+    const broj = await this.izracunaj(opseg, potrebniTjedni);
+    this.logger.log(
+      `Preračunato ${broj} statistika za tjedan ${brojTjedna}/${godina}`,
+    );
+    // Godina učitava ~53 tjedna – ne usporava upload ni zamjenu.
+    for (const g of godineTjedna(godina, brojTjedna)) this.zakaziGodinu(g);
+    return broj;
+  }
 
+  async preracunajGodinu(godina: number): Promise<number> {
+    const { opseg, potrebniTjedni } = opsegZaGodinu(godina);
+    const broj = await this.izracunaj(opseg, potrebniTjedni);
+    this.logger.log(`Preračunato ${broj} godišnjih statistika za ${godina}`);
+    return broj;
+  }
+
+  private zakaziGodinu(godina: number) {
+    clearTimeout(this.godineNaCekanju.get(godina));
+    const t = setTimeout(() => {
+      this.godineNaCekanju.delete(godina);
+      this.preracunajGodinu(godina).catch((err) =>
+        this.logger.error(`Greška pri godišnjoj statistici ${godina}`, err),
+      );
+    }, GODINA_ODGODA_MS);
+    t.unref?.();
+    this.godineNaCekanju.set(godina, t);
+  }
+
+  private async izracunaj(
+    opseg: Opseg,
+    potrebniTjedni: { godina: number; tjedan: number }[],
+  ): Promise<number> {
     const disponenti = (await this.disponentModel
       .find({
         $or: potrebniTjedni.map((t) => ({
@@ -64,10 +149,6 @@ export class VozacStatsService {
       opseg,
     );
     await this.spremi(stats);
-
-    this.logger.log(
-      `Preračunato ${stats.length} statistika za tjedan ${brojTjedna}/${godina}`,
-    );
     return stats.length;
   }
 
@@ -89,22 +170,81 @@ export class VozacStatsService {
       })),
       { ordered: false },
     );
+    this.satiCache.clear();
   }
 
-  async dohvatiZaVozaca(radnik: string, tip: 'tjedan' | 'mjesec') {
-    const periodi = await this.statsModel
+  /**
+   * Sortirani ukupni sati svih vozača s barem jednim radnim danom (isti
+   * skup kao kod ranga), po periodu "godina-period".
+   */
+  private satiSvih(tip: TipPerioda, godine: number[]): Promise<SatiPoPeriodu> {
+    const kljuc = `${tip}:${[...new Set(godine)].sort().join(',')}`;
+    const sad = Date.now();
+    const c = this.satiCache.get(kljuc);
+    if (c && c.do > sad) return c.sati;
+
+    const sati = this.statsModel
+      .aggregate<{ _id: { godina: number; period: number }; sati: number[] }>([
+        { $match: { tip, godina: { $in: godine }, radniDani: { $gt: 0 } } },
+        {
+          $group: {
+            _id: { godina: '$godina', period: '$period' },
+            sati: { $push: '$ukupniSati' },
+          },
+        },
+      ])
+      .then(
+        (grupe) =>
+          new Map(
+            grupe.map((g) => [
+              kljucPerioda(g._id.godina, g._id.period),
+              g.sati.sort((a, b) => a - b),
+            ]),
+          ),
+      );
+    sati.catch(() => this.satiCache.delete(kljuc));
+    this.satiCache.set(kljuc, { do: sad + SATI_CACHE_MS, sati });
+    return sati;
+  }
+
+  /** Ukupni sati svih vozača jednog perioda, sortirano (bez imena). */
+  async raspodjela(tip: TipPerioda, godina: number, period: number) {
+    const sati = (await this.satiSvih(tip, [godina])).get(
+      kljucPerioda(godina, period),
+    );
+    return { tip, godina, period, sati: sati ?? [] };
+  }
+
+  async dohvatiZaVozaca(radnik: string, tip: TipPerioda) {
+    const periodi: any[] = await this.statsModel
       .find({ radnik, tip }, { _id: 0, __v: 0 })
       .sort({ godina: -1, period: -1 })
-      .limit(tip === 'tjedan' ? 104 : 36)
+      .limit(LIMIT[tip])
       .lean();
+
+    // medijan i prosjek svih vozača za svaki period (graf sati)
+    const sviSati = await this.satiSvih(
+      tip,
+      periodi.map((p) => p.godina),
+    ).catch((err) => {
+      this.logger.warn(`Usporedba s vozačima nedostupna: ${err?.message}`);
+      return new Map() as SatiPoPeriodu;
+    });
+    for (const p of periodi) {
+      p.usporedba = usporedba(
+        sviSati.get(kljucPerioda(p.godina, p.period)) ?? [],
+      );
+    }
 
     // imena kolega iz najnovijeg popisa radnika
     const brojevi = [
-      ...new Set(periodi.flatMap((p) => (p.kolege || []).map((k) => k.radnik))),
-    ];
+      ...new Set(
+        periodi.flatMap((p) => (p.kolege || []).map((k: any) => k.radnik)),
+      ),
+    ] as string[];
     const imena = await this.mapaImena(brojevi);
     for (const p of periodi) {
-      p.kolege = (p.kolege || []).map((k) => ({
+      p.kolege = (p.kolege || []).map((k: any) => ({
         ...k,
         ime_prezime: imena.get(Number(k.radnik)) ?? null,
       }));
