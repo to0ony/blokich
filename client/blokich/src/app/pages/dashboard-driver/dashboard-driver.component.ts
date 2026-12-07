@@ -27,6 +27,7 @@ import {
   slozTjedan,
   telefoni,
 } from '../../components/vozac/vozac.model';
+import { LogoComponent } from '../../shared/logo/logo.component';
 
 interface NavStavka {
   view: VozacView;
@@ -41,6 +42,7 @@ const VIEWS: VozacView[] = ['raspored', 'kalendar', 'danas', 'linije', 'sluzbe',
   standalone: true,
   imports: [
     CommonModule,
+    LogoComponent,
     ButtonModule,
     MenuModule,
     RasporedComponent,

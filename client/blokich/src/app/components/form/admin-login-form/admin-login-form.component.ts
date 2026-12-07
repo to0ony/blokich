@@ -5,11 +5,12 @@ import { Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { AuthService } from '../../../services/auth.service';
+import { LogoComponent } from '../../../shared/logo/logo.component';
 
 @Component({
   selector: 'app-admin-login-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ButtonModule, InputTextModule],
+  imports: [CommonModule, LogoComponent, FormsModule, RouterLink, ButtonModule, InputTextModule],
   templateUrl: './admin-login-form.component.html',
   styleUrl: './admin-login-form.component.scss',
 })

@@ -18,6 +18,7 @@ import { VozacSearchFormComponent } from '../vozac-search-form/vozac-search-form
 import { PristupStorage } from '../../../services/pristup-storage';
 import { verzijaAplikacije } from '../../../services/verzija';
 import { InstalacijaComponent } from '../../pwa/instalacija.component';
+import { LogoComponent } from '../../../shared/logo/logo.component';
 
 dayjs.extend(isoWeek);
 
@@ -26,6 +27,7 @@ dayjs.extend(isoWeek);
   standalone: true,
   imports: [
     CommonModule,
+    LogoComponent,
     ReactiveFormsModule,
     FormsModule,
     RouterLink,

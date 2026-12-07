@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import { UploadService } from '../../../services/upload.service';
 import { postaviPrimeNgTemu } from '../../../theme/primeng-setup';
+import { LogoComponent } from '../../../shared/logo/logo.component';
 
 dayjs.extend(isoWeek);
 
@@ -15,7 +16,7 @@ dayjs.extend(isoWeek);
 @Component({
   selector: 'app-pregled-okvir',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, LogoComponent],
   template: `
     <div class="vz-app ps">
       <header class="ps-top">
@@ -23,7 +24,7 @@ dayjs.extend(isoWeek);
           <a routerLink="/login" class="ps-back" aria-label="Natrag na prijavu">
             <i class="pi pi-arrow-left"></i>
           </a>
-          <img src="assets/blokich_logo.png" alt="Blokich" class="ps-logo" />
+          <app-logo class="ps-logo" />
           <span class="ps-spacer"></span>
         </div>
       </header>

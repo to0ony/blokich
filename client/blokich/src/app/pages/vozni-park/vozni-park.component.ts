@@ -12,6 +12,7 @@ import { VoziloParka, VozniParkService } from '../../services/vozni-park.service
 import { MarkaComponent, markaZa } from '../../components/vozac/marka/marka.component';
 import { TablicaComponent } from '../../components/vozac/tablica/tablica.component';
 import { kasniZnatno, opisKasnjenja } from '../../components/vozac/vozac.model';
+import { LogoComponent } from '../../shared/logo/logo.component';
 
 const INTERVAL_MS = 45_000;
 const SKRIVENE_KEY = 'vz-skrivene-marke';
@@ -37,6 +38,7 @@ interface Grupa {
   standalone: true,
   imports: [
     CommonModule,
+    LogoComponent,
     FormsModule,
     RouterLink,
     InputTextModule,
